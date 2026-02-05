@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VERA ALBA · Control de Producción</title>
+
+<style>
+:root{
+  --bg:#0b0f14;
+  --panel:#111827;
+  --card:#020617;
+  --border:#1f2937;
+  --accent:#22c55e;
+  --danger:#ef4444;
+  --warn:#f59e0b;
+  --text:#e5e7eb;
+  --muted:#9ca3af;
+}
+
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Inter,system-ui,Arial;
+}
+
+header{
+  padding:22px;
+  font-size:26px;
+  font-weight:800;
+  letter-spacing:1px;
+  background:#020617;
+  border-bottom:1px solid var(--border);
+}
+
+/* ===== LAYOUT ===== */
+.layout{
+  display:grid;
+  grid-template-columns:320px 1fr 380px;
+  gap:18px;
+  padding:18px;
+}
+
+.panel{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:16px;
+}
+
+.panel h2{
+  margin:0 0 12px;
+  font-size:17px;
+  color:#fff;
+}
+
+/* ===== KPI ===== */
+.kpi{
+  display:flex;
+  justify-content:space-between;
+  padding:8px 0;
+  font-size:14px;
+  color:var(--muted);
+}
+.kpi span{
+  font-size:18px;
+  font-weight:800;
+  color:#fff;
+}
+
+/* ===== TABLE ===== */
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+th,td{
+  padding:6px;
+  border-bottom:1px solid var(--border);
+}
+th{color:var(--muted);font-weight:600}
+
+/* ===== MASAS ===== */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
+  gap:14px;
+}
+
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:14px;
+  text-align:center;
+}
+
+.card h3{
+  margin:0;
+  font-size:15px;
+}
+
+.time{
+  font-size:30px;
+  font-weight:900;
+  margin:8px 0;
+}
+
+.stage{
+  font-size:13px;
+  color:var(--muted);
+}
+
+button{
+  width:100%;
+  padding:10px;
+  border:none;
+  border-radius:10px;
+  font-weight:800;
+  cursor:pointer;
+  background:var(--accent);
+  color:#000;
+}
+
+.alert{
+  border-color:var(--danger);
+  animation:blink 1s infinite;
+}
+
+@keyframes blink{
+  50%{box-shadow:0 0 18px var(--danger)}
+}
+
+/* ===== FRÍO ===== */
+.temp{
+  font-size:34px;
+  font-weight:900;
+}
+
+.small{
+  font-size:13px;
+  color:var(--muted);
+}
+</style>
+</head>
+
+<body>
+
+<header>VERA ALBA · PRODUCTION CONTROL SYSTEM</header>
+
+<div class="layout">
+
+<!-- ================= PLANIFICACIÓN ================= -->
+<div class="panel">
+  <h2>📊 Semana</h2>
+  <div class="kpi">Pedidos reales <span id="kpiOrders"></span></div>
+  <div class="kpi">Kg totales <span id="kpiKg"></span></div>
+  <div class="kpi">Masas necesarias <span id="kpiMasas"></span></div>
+
+  <h2 style="margin-top:18px">📦 Productos</h2>
+  <table id="productTable"></table>
+</div>
+
+<!-- ================= PRODUCCIÓN ================= -->
+<div class="panel">
+  <h2>🥣 Producción de masas</h2>
+  <div class="grid" id="massGrid"></div>
+</div>
+
+<!-- ================= FRÍO ================= -->
+<div class="panel">
+  <h2>🧊 Cámaras de frío</h2>
+  <div id="coldGrid"></div>
+</div>
+
+</div>
+
+<script>
+/* ================= DATOS REALES ================= */
+
+const pedidos = [
+ {id:1, productos:[{producto:'Panini',cantidad:10},{producto:'Focaccia',cantidad:5}]},
+ {id:2, productos:[{producto:'Panini',cantidad:8}]},
+ {id:3, productos:[{producto:'Prepizza',cantidad:12}]},
+ {id:4, productos:[{producto:'Pan Molde',cantidad:4}]},
+ {id:5, productos:[{producto:'Panini',cantidad:6}]},
+ {id:6, productos:[{producto:'Focaccia',cantidad:8}]},
+ {id:7, productos:[{producto:'Prepizza',cantidad:10}]},
+ {id:8, productos:[{producto:'Pan Molde',cantidad:6}]},
+ {id:9, productos:[{producto:'Focaccia Plancha',cantidad:3}]},
+ {id:10, productos:[{producto:'Panini',cantidad:6}]},
+ {id:11, productos:[{producto:'Panini',cantidad:4}]}
+];
+
+const PESOS={
+ Panini:270,
+ Focaccia:350,
+ Prepizza:350,
+ "Pan Molde":1000,
+ Hogaza:1000,
+ "Focaccia Plancha":3000
+};
+
+/* ================= CÁLCULO ================= */
+
+const resumen={};
+let gramos=0;
+
+pedidos.forEach(p=>{
+ p.productos.forEach(pr=>{
+   resumen[pr.producto]=(resumen[pr.producto]||0)+pr.cantidad;
+   gramos+=pr.cantidad*(PESOS[pr.producto]||0);
+ });
+});
+
+const kg=(gramos/1000).toFixed(2);
+const KG_POR_MASA=10;
+const totalMasas=Math.ceil(kg/KG_POR_MASA);
+
+/* ================= MASAS ================= */
+
+const etapas=[
+ {n:'Pliegue 1',d:0*60*1000},
+ {n:'Pliegue 2',d:30*60*1000},
+ {n:'Pliegue 3',d:30*60*1000},
+ {n:'Bolear',d:5*60*1000},
+ {n:'Frío 24h',d:24*60*60*1000}
+];
+
+const masas=Array.from({length:totalMasas},(_,i)=>({
+ id:i+1,etapa:0,inicio:null,estado:'idle'
+}));
+
+/* ================= FRÍO ================= */
+
+const cold=[
+ {n:'Heladera 1',t:4,min:4,max:4},
+ {n:'Heladera 2',t:5,min:5,max:5},
+ {n:'Freezer',t:-18,min:-18,max:-18}
+];
+
+/* ================= RENDER ================= */
+
+function render(){
+ document.getElementById('kpiOrders').innerText=pedidos.length;
+ document.getElementById('kpiKg').innerText=kg+' kg';
+ document.getElementById('kpiMasas').innerText=totalMasas;
+
+ const pt=document.getElementById('productTable');
+ pt.innerHTML='<tr><th>Producto</th><th>Cant.</th></tr>';
+ Object.entries(resumen).forEach(([p,c])=>{
+   pt.innerHTML+=`<tr><td>${p}</td><td>${c}</td></tr>`;
+ });
+
+ const mg=document.getElementById('massGrid');
+ mg.innerHTML='';
+ masas.forEach((m,i)=>{
+   let html='',cls='';
+   if(m.estado==='idle'){
+     html=`<button onclick="startMass(${i})">INICIAR</button>`;
+   }else{
+     const e=etapas[m.etapa];
+     const r=m.inicio+e.d-Date.now();
+     if(r<=0){
+       cls='alert';
+       html=`<div class="time">00:00</div>
+             <div class="stage">${e.n}</div>
+             <button onclick="nextStage(${i})">REALIZADO</button>`;
+     }else{
+       html=`<div class="time">${fmt(r)}</div>
+             <div class="stage">${e.n}</div>`;
+     }
+   }
+   mg.innerHTML+=`
+     <div class="card ${cls}">
+       <h3>Masa ${m.id}</h3>${html}
+     </div>`;
+ });
+
+ const cg=document.getElementById('coldGrid');
+ cg.innerHTML='';
+ cold.forEach(c=>{
+   c.t+=(Math.random()-0.5)*0.15;
+   c.min=Math.min(c.min,c.t);
+   c.max=Math.max(c.max,c.t);
+   cg.innerHTML+=`
+     <div class="card">
+       <h3>${c.n}</h3>
+       <div class="temp">${c.t.toFixed(1)}°C</div>
+       <div class="small">Min ${c.min.toFixed(1)}° · Max ${c.max.toFixed(1)}°</div>
+     </div>`;
+ });
+}
+
+function startMass(i){masas[i].estado='run';masas[i].inicio=Date.now();}
+function nextStage(i){
+ masas[i].etapa++;
+ if(masas[i].etapa>=etapas.length) masas[i].estado='done';
+ else masas[i].inicio=Date.now();
+}
+function fmt(ms){
+ const s=Math.max(0,Math.floor(ms/1000));
+ return `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;
+}
+
+setInterval(render,1000);
+render();
+</script>
+
+</body>
+</html>
